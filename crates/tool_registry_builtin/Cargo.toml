@@ -14,6 +14,7 @@ serde.workspace      = true
 serde_json.workspace = true
 anyhow.workspace     = true
 
-reqwest  = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
-scraper  = { version = "0.20" }
+# `rustls-no-provider`: the program installs a rustls provider before the first request.
+reqwest  = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
+scraper  = "0.27"
 urlencoding = { version = "2" }
