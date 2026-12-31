@@ -37,7 +37,7 @@ use tracing::debug;
 
 use serde_json::{json, Value};
 
-use crate::{ChatTool, ToolContext};
+use crate::{ChatTool, ToolContext, ToolEffect};
 
 type HandlerFn = Arc<dyn Fn(Value, &ToolContext) -> anyhow::Result<Value> + Send + Sync>;
 
@@ -53,6 +53,7 @@ pub struct DynamicTool {
     name: String,
     description: String,
     category: Option<String>,
+    effect: Option<ToolEffect>,
     parameters_schema: Value,
     handler: HandlerFn,
 }
@@ -68,6 +69,10 @@ impl ChatTool for DynamicTool {
 
     fn category(&self) -> Option<&str> {
         self.category.as_deref()
+    }
+
+    fn effect(&self) -> Option<ToolEffect> {
+        self.effect
     }
 
     fn parameters_schema(&self) -> Value {
@@ -104,6 +109,7 @@ pub struct DynamicToolBuilder {
     name: String,
     description: String,
     category: Option<String>,
+    effect: Option<ToolEffect>,
     parameters_schema: Value,
     handler: Option<HandlerFn>,
 }
@@ -114,6 +120,7 @@ impl DynamicToolBuilder {
             name: name.into(),
             description: String::new(),
             category: None,
+            effect: None,
             parameters_schema: json!({ "type": "object", "properties": {} }),
             handler: None,
         }
@@ -128,6 +135,12 @@ impl DynamicToolBuilder {
     /// Assign an optional grouping category shown in the system-prompt section.
     pub fn category(mut self, cat: impl Into<String>) -> Self {
         self.category = Some(cat.into());
+        self
+    }
+
+    /// Declare what a call does to the state it works on.
+    pub fn effect(mut self, effect: ToolEffect) -> Self {
+        self.effect = Some(effect);
         self
     }
 
@@ -162,6 +175,7 @@ impl DynamicToolBuilder {
             name: self.name,
             description: self.description,
             category: self.category,
+            effect: self.effect,
             parameters_schema: self.parameters_schema,
             handler: self
                 .handler

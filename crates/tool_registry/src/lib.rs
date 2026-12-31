@@ -47,7 +47,7 @@ pub use inventory_support::{InventoryEntry, PluginToolRegistry};
 pub use plugin::ToolPlugin;
 pub use registry::ToolRegistry;
 pub use runtime::{DynamicTool, DynamicToolBuilder};
-pub use tool::{ChatTool, ToolDefinition};
+pub use tool::{ChatTool, ToolDefinition, ToolEffect};
 
 // Re-export inventory so plugin crates can do `tool_registry::inventory::submit!`
 pub use inventory;

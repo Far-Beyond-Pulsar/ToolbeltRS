@@ -30,6 +30,7 @@
 //! | Key           | Type     | Default | Description                                             |
 //! |---------------|----------|---------|---------------------------------------------------------|
 //! | `category`    | string   | `""`    | Grouping category shown in system prompts               |
+//! | `effect`      | string   | —       | What a call does: `"read_only"`, `"writes"`, `"writes_idempotent"` or `"destructive"` ([`ToolEffect`](tool_registry::ToolEffect)) |
 //! | `timeout_ms`  | u32      | `5000`  | Hint for callers (stored in definition, not enforced)   |
 //! | `docs`        | string   | —       | Path to `.md` file embedded via `include_str!()`        |
 //!
@@ -103,6 +104,10 @@ pub fn tool(attr: TokenStream, item: TokenStream) -> TokenStream {
     let tool_name        = to_snake_case(&fn_name.to_string());
     let params           = extract_parameters(fn_inputs);
     let (category, timeout_ms, docs_path) = parse_attrs(&attrs);
+    let effect = match parse_effect(&attrs) {
+        Ok(effect) => effect,
+        Err(error) => return error.to_compile_error().into(),
+    };
 
     let schema_val = generate_schema(&params, &arg_docs);
 
@@ -111,6 +116,7 @@ pub fn tool(attr: TokenStream, item: TokenStream) -> TokenStream {
         "description": description,
         "parameters": schema_val,
         "category": category.as_deref().unwrap_or(""),
+        "effect": effect,
         "timeout_ms": timeout_ms,
     })
     .to_string();
@@ -353,6 +359,26 @@ fn parse_arg_line(line: &str) -> Option<(String, String)> {
 // Attributes
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// The values `effect` takes: `tool_registry::ToolEffect` as it is serialized.
+const EFFECTS: [&str; 4] = ["read_only", "writes", "writes_idempotent", "destructive"];
+
+/// The `effect` of a tool. A value that is none of [`EFFECTS`] does not
+/// compile: a misspelled one must not leave a tool without its label.
+fn parse_effect(attrs: &Punctuated<Meta, Comma>) -> syn::Result<Option<String>> {
+    let Some(meta) = attrs.iter().find(|meta| meta.path().is_ident("effect")) else {
+        return Ok(None);
+    };
+    if let Meta::NameValue(nv) = meta {
+        if let Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(value), .. }) = &nv.value {
+            if EFFECTS.contains(&value.value().as_str()) {
+                return Ok(Some(value.value()));
+            }
+        }
+    }
+    let expected = EFFECTS.map(|effect| format!("\"{effect}\"")).join(", ");
+    Err(syn::Error::new_spanned(meta, format!("`effect` must be one of {expected}")))
+}
+
 fn parse_attrs(attrs: &Punctuated<Meta, Comma>) -> (Option<String>, u32, Option<String>) {
     let mut category: Option<String>   = None;
     let mut timeout_ms: u32            = 5000;
@@ -575,5 +601,20 @@ mod tests {
         );
         let ty: Type = syn::parse_quote!(serde_json::Value);
         assert_eq!(type_schema(&ty), json!({}));
+    }
+
+    #[test]
+    fn a_misspelled_effect_does_not_compile() {
+        let parse = |attrs: &str| {
+            use syn::parse::Parser;
+            let attrs = Punctuated::<Meta, Comma>::parse_terminated.parse_str(attrs).unwrap();
+            parse_effect(&attrs).map_err(|error| error.to_string())
+        };
+        assert_eq!(parse(r#"category = "a""#), Ok(None));
+        for effect in EFFECTS {
+            assert_eq!(parse(&format!(r#"effect = "{effect}""#)), Ok(Some(effect.to_string())));
+        }
+        assert!(parse(r#"effect = "readonly""#).unwrap_err().contains("read_only"));
+        assert!(parse("effect").is_err());
     }
 }

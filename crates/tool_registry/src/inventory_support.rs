@@ -31,7 +31,7 @@
 
 use std::sync::Arc;
 
-use crate::tool::ChatTool;
+use crate::tool::{ChatTool, ToolEffect};
 use crate::ToolContext;
 use serde_json::Value;
 
@@ -66,6 +66,7 @@ struct InventoryTool {
     name: &'static str,
     description: &'static str,
     category: Option<&'static str>,
+    effect: Option<ToolEffect>,
     parameters_schema: Value,
     handler: fn(Value, &ToolContext) -> anyhow::Result<Value>,
 }
@@ -74,6 +75,7 @@ impl ChatTool for InventoryTool {
     fn name(&self) -> &str { self.name }
     fn description(&self) -> &str { self.description }
     fn category(&self) -> Option<&str> { self.category }
+    fn effect(&self) -> Option<ToolEffect> { self.effect }
     fn parameters_schema(&self) -> Value { self.parameters_schema.clone() }
 
     fn execute(&self, args: Value, ctx: &ToolContext) -> anyhow::Result<Value> {
@@ -177,6 +179,13 @@ fn parse_inventory_entry(entry: &InventoryEntry) -> anyhow::Result<Arc<dyn ChatT
         .filter(|s| !s.is_empty())
         .map(|s| -> &'static str { Box::leak(s.to_string().into_boxed_str()) });
 
+    let effect = v
+        .get("effect")
+        .filter(|effect| !effect.is_null())
+        .map(|effect| serde_json::from_value(effect.clone()))
+        .transpose()
+        .map_err(|e| anyhow::anyhow!("bad effect of the tool '{name}': {e}"))?;
+
     let parameters_schema = v
         .get("parameters")
         .cloned()
@@ -186,6 +195,7 @@ fn parse_inventory_entry(entry: &InventoryEntry) -> anyhow::Result<Arc<dyn ChatT
         name,
         description,
         category,
+        effect,
         parameters_schema,
         handler: entry.handler,
     }))
