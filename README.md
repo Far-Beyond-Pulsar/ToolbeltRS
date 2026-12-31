@@ -194,6 +194,7 @@ pub trait ChatTool: Send + Sync {
     fn description(&self)       -> &'static str;
     fn parameters_schema(&self) -> Value;
     fn category(&self)          -> Option<&'static str> { None }
+    fn effect(&self)            -> Option<ToolEffect> { None }
     fn execute(&self, args: Value, ctx: &ToolContext) -> anyhow::Result<Value>;
     fn definition(&self)        -> ToolDefinition { /* auto-derived */ }
 }
@@ -213,6 +214,7 @@ pub trait ChatTool: Send + Sync {
 | Method | Default | Purpose |
 |--------|---------|---------|
 | `category` | `None` | Groups tools in the system-prompt section (e.g. `"web"`, `"math"`, `"file"`). |
+| `effect` | `None` | What a call does to the state it works on (`ToolEffect`): `ReadOnly`, `Writes`, `WritesIdempotent` or `Destructive`. A client can use it to decide which calls need approval. `None` means the tool does not say, so assume it writes. |
 | `definition` | auto-derived | Returns a serialisable `ToolDefinition`. Override only if you need custom serialization. |
 
 ### ToolDefinition
@@ -225,6 +227,7 @@ pub struct ToolDefinition {
     pub description:       String,
     pub parameters_schema: Value,
     pub category:          Option<String>,
+    pub effect:            Option<ToolEffect>,
 }
 ```
 
@@ -382,6 +385,7 @@ The doc-comment becomes the tool description in the LLM's tool list.
 ```rust
 #[tool(
     category   = "math",        // grouping shown in system-prompt output
+    effect     = "read_only",   // or "writes", "writes_idempotent", "destructive"
     timeout_ms = 2000,          // execution-time hint stored in the definition JSON
     docs       = "docs/sqrt.md" // embed an external .md file via include_str!()
 )]
@@ -571,6 +575,7 @@ assert_eq!(result["greeting"], "Hello, Alice!");
 | `DynamicTool::builder(name)` | yes | Start building; sets the tool name |
 | `.description(desc)` | no | Human-readable description for the LLM |
 | `.category(cat)` | no | Grouping category |
+| `.effect(effect)` | no | What a call does (`ToolEffect`) |
 | `.parameters(schema)` | no | JSON Schema value (use `tool_params!`) |
 | `.handler(closure)` | **yes** | `Fn(Value, &ToolContext) -> anyhow::Result<Value>` |
 | `.build()` | — | Consumes builder; panics if no handler was set |

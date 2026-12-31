@@ -4,7 +4,7 @@
 //! emitted by the macro before `main` (or the test harness) runs.
 
 use serde_json::{json, Value};
-use tool_registry::{InventoryEntry, PluginToolRegistry};
+use tool_registry::{InventoryEntry, PluginToolRegistry, ToolEffect};
 use tool_registry_macros::tool;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -21,6 +21,18 @@ pub fn greet(name: String) -> anyhow::Result<Value> {
 #[tool(category = "math")]
 pub fn add_ints(a: i64, b: i64) -> anyhow::Result<Value> {
     Ok(json!({ "result": a + b }))
+}
+
+/// Explains itself; its name does not say that it only reads.
+#[tool(category = "math", effect = "read_only")]
+pub fn explain() -> anyhow::Result<Value> {
+    Ok(json!({}))
+}
+
+/// Empties something.
+#[tool(effect = "destructive")]
+pub fn empty_out() -> anyhow::Result<Value> {
+    Ok(json!({}))
 }
 
 /// Returns a default greeting when no name is provided.
@@ -159,6 +171,18 @@ fn option_param_not_in_required_array() {
 fn category_stored_in_definition() {
     let d = def("add_ints");
     assert_eq!(d["category"], "math");
+}
+
+#[test]
+fn a_tool_has_the_effect_it_declares_and_none_otherwise() {
+    let registry = PluginToolRegistry::from_namespace(module_path!());
+    let effect = |name: &str| {
+        let tool = registry.tools().find(|tool| tool.name() == name);
+        tool.unwrap_or_else(|| panic!("{name} is registered")).definition().effect
+    };
+    assert_eq!(effect("explain"), Some(ToolEffect::ReadOnly));
+    assert_eq!(effect("empty_out"), Some(ToolEffect::Destructive));
+    assert_eq!(effect("add_ints"), None);
 }
 
 #[test]

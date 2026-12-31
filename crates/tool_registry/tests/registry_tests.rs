@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
-use tool_registry::{ChatTool, DynamicTool, PluginToolRegistry, ToolContext, ToolDefinition, ToolPlugin, ToolRegistry, tool_params};
+use tool_registry::{ChatTool, DynamicTool, PluginToolRegistry, ToolContext, ToolDefinition, ToolEffect, ToolPlugin, ToolRegistry, tool_params};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Test fixtures
@@ -239,10 +239,12 @@ fn tool_definition_serialises_to_json() {
         description: "A test tool".to_string(),
         parameters_schema: json!({"type":"object","properties":{}}),
         category: Some("test_cat".to_string()),
+        effect: Some(ToolEffect::ReadOnly),
     };
     let s = serde_json::to_string(&def).unwrap();
     assert!(s.contains("\"name\":\"test\""));
     assert!(s.contains("\"category\":\"test_cat\""));
+    assert!(s.contains("\"effect\":\"read_only\""));
 }
 
 #[test]
@@ -252,12 +254,14 @@ fn tool_definition_roundtrips_through_json() {
         description: "roundtrip".to_string(),
         parameters_schema: json!({"type":"object","properties":{"x":{"type":"integer"}}}),
         category: None,
+        effect: None,
     };
     let serialised   = serde_json::to_string(&original).unwrap();
     let deserialised: ToolDefinition = serde_json::from_str(&serialised).unwrap();
     assert_eq!(original.name, deserialised.name);
     assert_eq!(original.description, deserialised.description);
     assert_eq!(original.category, deserialised.category);
+    assert_eq!(original.effect, deserialised.effect);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -604,6 +608,14 @@ fn dynamic_tool_category_defaults_to_none() {
         .handler(|_a, _c| Ok(json!({})))
         .build();
     assert!(tool.category().is_none());
+}
+
+#[test]
+fn a_dynamic_tool_says_what_it_does_only_when_told() {
+    let build = || DynamicTool::builder("t").handler(|_, _| Ok(json!({})));
+    assert_eq!(build().build().definition().effect, None);
+    let tool = build().effect(ToolEffect::Destructive).build();
+    assert_eq!(tool.definition().effect, Some(ToolEffect::Destructive));
 }
 
 #[test]

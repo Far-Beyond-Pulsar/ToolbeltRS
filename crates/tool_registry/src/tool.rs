@@ -3,6 +3,24 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// What calling a tool does to the state it works on.
+///
+/// A tool declares it with `#[tool(effect = "...")]`, [`ChatTool::effect`] or
+/// [`DynamicToolBuilder::effect`](crate::DynamicToolBuilder::effect), so that a
+/// client can tell which calls need a person's approval.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolEffect {
+    /// Reads and changes nothing.
+    ReadOnly,
+    /// Changes something; nothing a person made is lost by it.
+    Writes,
+    /// Like [`Writes`](Self::Writes), and the same call again changes nothing more.
+    WritesIdempotent,
+    /// May delete or overwrite something a person made.
+    Destructive,
+}
+
 /// A single AI-callable tool.
 ///
 /// Implement this trait on a zero-sized struct and register it with [`ToolRegistry`].
@@ -24,6 +42,12 @@ pub trait ChatTool: Send + Sync {
         None
     }
 
+    /// What a call does to the state it works on. `None` when the tool does
+    /// not say: a caller then has to assume that it writes.
+    fn effect(&self) -> Option<ToolEffect> {
+        None
+    }
+
     /// Execute the tool with the provided arguments and caller context.
     fn execute(
         &self,
@@ -38,6 +62,7 @@ pub trait ChatTool: Send + Sync {
             description: self.description().to_string(),
             parameters_schema: self.parameters_schema(),
             category: self.category().map(|s| s.to_string()),
+            effect: self.effect(),
         }
     }
 }
@@ -50,4 +75,6 @@ pub struct ToolDefinition {
     pub parameters_schema: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<ToolEffect>,
 }
